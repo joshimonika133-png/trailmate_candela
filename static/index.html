@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HIMALAYAN SAFE | Mountain Risk Demo</title>
+<style>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f3f6fa}
+*{box-sizing:border-box}body{margin:0}.top{background:#102b46;color:white;padding:22px max(20px,calc((100% - 1100px)/2))}
+.top h1{margin:0;font-size:25px;letter-spacing:1px}.top p{margin:6px 0 0;color:#c6d5e4}
+main{max-width:1100px;margin:24px auto;padding:0 18px}.notice{background:#fff5d9;border:1px solid #efd28b;padding:13px 16px;border-radius:12px;margin-bottom:18px;font-size:14px}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}.card{background:white;border:1px solid #e1e7ef;border-radius:15px;padding:20px;box-shadow:0 4px 16px #20344d0a}
+h2{font-size:18px;margin:0 0 16px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{font-size:12px;color:#536174;display:block}input{width:100%;padding:10px;border:1px solid #ccd5e0;border-radius:8px;margin-top:5px;font:inherit}
+button{background:#126b57;color:white;border:0;border-radius:9px;padding:12px 16px;font-weight:650;cursor:pointer;margin-top:14px}button:hover{background:#0d5545}
+.result{margin-top:15px;padding:15px;border-radius:11px;background:#f2f5f8;display:none}.level{font-size:26px;font-weight:800}.LOW{color:#16804a}.MODERATE{color:#9a7100}.HIGH,.VERY{color:#b42318}
+.muted{color:#697789;font-size:13px}.metric{display:flex;justify-content:space-between;border-bottom:1px solid #edf0f4;padding:9px 0;font-size:14px}
+ul{padding-left:18px}.alert{padding:12px;border:1px solid #f0d2ce;background:#fff8f7;border-radius:9px;margin:9px 0;font-size:13px}
+.footer{font-size:12px;color:#728093;margin:20px 2px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.fields{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header class="top"><h1>HIMALAYAN SAFE</h1><p>AI-assisted trekking risk assessment · Research demonstration</p></header>
+<main>
+<div class="notice"><b>DEMO ONLY:</b> This prototype uses a model trained on synthetic data. It is not a weather forecast, official warning, or safety guarantee. Always follow DHM bulletins, local authorities and qualified guides.</div>
+<div class="grid">
+<section class="card">
+<h2>Environmental observation</h2>
+<form id="predict">
+<div class="fields">
+<label>Route / location name<input name="route_name" value="Everest region demo" required></label>
+<label>Altitude (metres)<input name="altitude_m" type="number" value="4200" min="0" max="9000" required></label>
+<label>Latitude<input name="latitude" type="number" step="any" value="27.9881" required></label>
+<label>Longitude<input name="longitude" type="number" step="any" value="86.9250" required></label>
+<label>Rainfall in last 3h (mm)<input name="rainfall_mm_3h" type="number" value="12" min="0" required></label>
+<label>Temperature (°C)<input name="temperature_c" type="number" value="3" required></label>
+<label>Wind speed (km/h)<input name="wind_kmh" type="number" value="20" min="0" required></label>
+<label>Snowfall in last 6h (cm)<input name="snowfall_cm_6h" type="number" value="2" min="0" required></label>
+<label>River level change (cm)<input name="river_level_change_cm" type="number" value="4" required></label>
+<label>Nearby slope angle (degrees)<input name="slope_deg" type="number" value="30" min="0" max="90" required></label>
+</div>
+<button type="submit">Assess demo risk</button>
+</form>
+<div class="result" id="result" aria-live="polite"></div>
+</section>
+<aside class="card">
+<h2>Latest assessments</h2><div id="history" class="muted">Loading…</div>
+<h2 style="margin-top:24px">Generated alerts</h2><div id="alerts" class="muted">Loading…</div>
+</aside>
+</div>
+<div class="card" style="margin-top:18px">
+<h2>System status</h2><div id="status" class="muted">Checking API…</div>
+<p class="footer">Coordinates and route labels are illustrative demo points, not surveyed trail data. This MVP does not send SMS, contact rescue teams, or track people continuously.</p>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function refresh(){
+ try{
+  const [h,a,s]=await Promise.all([fetch('/api/assessments').then(r=>r.json()),fetch('/api/alerts').then(r=>r.json()),fetch('/api/model-info').then(r=>r.json())]);
+  $('history').innerHTML=h.length?h.slice(0,6).map(x=>`<div class="metric"><span>${x.route_name}</span><b>${x.risk_level}</b></div>`).join(''):'No assessments yet.';
+  $('alerts').innerHTML=a.length?a.slice(0,5).map(x=>`<div class="alert"><b>${x.risk_level}</b> · ${x.route_name}<br>${x.message}</div>`).join(''):'No alerts generated.';
+  $('status').textContent=`API online · ${s.algorithm} · ${s.training_data} · operational use: ${s.operational_use_allowed?'yes':'NO'}`;
+ }catch(e){$('status').textContent='Cannot reach API. Start the server and reload.'}
+}
+$('predict').addEventListener('submit',async e=>{
+ e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());
+ for(const k of Object.keys(data)){if(k!=='route_name')data[k]=Number(data[k]);}
+ const box=$('result');box.style.display='block';box.textContent='Calculating…';
+ try{
+  const res=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const d=await res.json();if(!res.ok)throw new Error(d.detail||'Request failed');
+  box.innerHTML=`<div class="muted">DEMONSTRATION INDEX — NOT A REAL-WORLD PROBABILITY</div><div class="level ${d.risk_level.replace(' ','')}">${d.risk_level}</div><div><b>Demo index: ${d.risk_percent_demo_index}%</b></div><p>${d.recommended_action}</p><div class="metric"><span>ML signal</span><b>${d.ml_signal}</b></div><div class="metric"><span>Rule signal</span><b>${d.rule_signal}</b></div><p class="muted">${d.limitations.join('<br>')}</p>`;
+  await refresh();
+ }catch(err){box.textContent='Error: '+err.message}
+});
+refresh();
+</script>
+</body></html>
